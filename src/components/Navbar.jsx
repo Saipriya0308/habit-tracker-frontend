@@ -1,5 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import '../App.css';
+import { API_BASE } from '../config';
 
 function Navbar() {
   const location = useLocation();

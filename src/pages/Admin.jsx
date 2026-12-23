@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import '../App.css';
+import { API_BASE } from '../config';
 
-const API = 'http://localhost:5000/api/admin';
+const API = API_BASE + '/api/admin';
 
 function authHeaders() {
   return {

@@ -15,8 +15,9 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import '../App.css';
+import { API_BASE } from '../config';
 
-const API = 'http://localhost:5000/api';
+const API = API_BASE + '/api';
 const colors = ['#2e7d32', '#66bb6a', '#ffa726', '#42a5f5', '#ab47bc', '#bdbdbd'];
 
 function authHeaders() {
