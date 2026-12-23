@@ -1,20 +1,42 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import '../App.css';
 
-function Goals() {
-  const [goals, setGoals] = useState([
-    { id: 1, name: 'Emergency fund', saved: 90000, target: 150000, date: '2027-06-30' },
-    { id: 2, name: 'Goa trip', saved: 18000, target: 40000, date: '2027-03-15' },
-    { id: 3, name: 'New laptop', saved: 35000, target: 70000, date: '2027-05-01' },
-  ]);
+const API = 'http://localhost:5000/api/goals';
 
+function authHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + localStorage.getItem('token'),
+  };
+}
+
+function Goals() {
+  const [goals, setGoals] = useState([]);
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
   const [date, setDate] = useState('');
   const [error, setError] = useState('');
   const [addAmounts, setAddAmounts] = useState({});
 
-  const handleAddGoal = (e) => {
+  const loadGoals = async () => {
+    try {
+      const response = await fetch(API, { headers: authHeaders() });
+      const data = await response.json();
+      if (response.ok) {
+        setGoals(data);
+      } else {
+        setError(data.message);
+      }
+    } catch {
+      setError('Cannot reach the server.');
+    }
+  };
+
+  useEffect(() => {
+    loadGoals();
+  }, []);
+
+  const handleAddGoal = async (e) => {
     e.preventDefault();
     if (name.trim().length < 3) {
       setError('Please enter a goal name.');
@@ -29,94 +51,117 @@ function Goals() {
       return;
     }
     setError('');
-    const newGoal = {
-      id: Date.now(),
-      name: name.trim(),
-      saved: 0,
-      target: Number(target),
-      date,
-    };
-    setGoals([newGoal, ...goals]);
-    setName('');
-    setTarget('');
-    setDate('');
+
+    try {
+      const response = await fetch(API, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ name, target, date }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.message);
+        return;
+      }
+      setName('');
+      setTarget('');
+      setDate('');
+      loadGoals();
+    } catch {
+      setError('Cannot reach the server.');
+    }
   };
 
-  const handleAddMoney = (id) => {
+  const handleAddMoney = async (id) => {
     const value = Number(addAmounts[id]);
     if (!value || value <= 0) return;
-    setGoals(
-      goals.map((goal) =>
-        goal.id === id ? { ...goal, saved: goal.saved + value } : goal
-      )
-    );
-    setAddAmounts({ ...addAmounts, [id]: '' });
+
+    try {
+      await fetch(API + '/' + id + '/add', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ amount: value }),
+      });
+      setAddAmounts({ ...addAmounts, [id]: '' });
+      loadGoals();
+    } catch {
+      setError('Cannot reach the server.');
+    }
   };
 
-  const handleDelete = (id) => {
-    setGoals(goals.filter((goal) => goal.id !== id));
+  const handleDelete = async (id) => {
+    try {
+      await fetch(API + '/' + id, { method: 'DELETE', headers: authHeaders() });
+      loadGoals();
+    } catch {
+      setError('Cannot reach the server.');
+    }
   };
 
   return (
-    <div className="dashboard">
-      <h1>Savings goals</h1>
+      <div className="dashboard">
+        <h1>Savings goals</h1>
 
-      <form className="panel expense-form" onSubmit={handleAddGoal}>
-        <h2>Add a goal</h2>
+        <form className="panel expense-form" onSubmit={handleAddGoal}>
+          <h2>Add a goal</h2>
 
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Emergency fund"
-        />
+          <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Emergency fund"
+          />
 
-        <input
-          type="number"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder="Target amount in rupees"
-        />
+          <input
+              type="number"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              placeholder="Target amount in rupees"
+          />
 
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
 
-        {error && <p className="error">{error}</p>}
+          {error && <p className="error">{error}</p>}
 
-        <button type="submit">Add goal</button>
-      </form>
+          <button type="submit">Add goal</button>
+        </form>
 
-      <div className="section-row">
-        {goals.map((goal) => {
-          const percent = Math.min(Math.round((goal.saved / goal.target) * 100), 100);
-          return (
-            <div className="panel" key={goal.id}>
-              <h2>{goal.name}</h2>
-              <p className="expense-meta">Target date: {goal.date}</p>
+        {goals.length === 0 && <p className="expense-meta">No goals yet. Add your first one above.</p>}
 
-              <div className="goal-top">
-                <span>₹{goal.saved.toLocaleString('en-IN')} of ₹{goal.target.toLocaleString('en-IN')}</span>
-                <span>{percent}%</span>
-              </div>
-              <div className="progress-bar">
-                <div className="progress-fill" style={{ width: percent + '%' }}></div>
-              </div>
+        <div className="section-row">
+          {goals.map((goal) => {
+            const saved = Number(goal.goal_saved_amount);
+            const targetAmount = Number(goal.goal_target_amount);
+            const percent = Math.min(Math.round((saved / targetAmount) * 100), 100);
+            return (
+                <div className="panel" key={goal.goal_id}>
+                  <h2>{goal.goal_name}</h2>
+                  <p className="expense-meta">Target date: {goal.goal_target_date}</p>
 
-              <div className="add-money">
-                <input
-                  type="number"
-                  value={addAmounts[goal.id] || ''}
-                  onChange={(e) => setAddAmounts({ ...addAmounts, [goal.id]: e.target.value })}
-                  placeholder="Add money"
-                />
-                <button onClick={() => handleAddMoney(goal.id)}>Add</button>
-              </div>
+                  <div className="goal-top">
+                    <span>₹{saved.toLocaleString('en-IN')} of ₹{targetAmount.toLocaleString('en-IN')}</span>
+                    <span>{percent}%</span>
+                  </div>
+                  <div className="progress-bar">
+                    <div className="progress-fill" style={{ width: percent + '%' }}></div>
+                  </div>
 
-              <button className="delete-btn" onClick={() => handleDelete(goal.id)}>Delete goal</button>
-            </div>
-          );
-        })}
+                  <div className="add-money">
+                    <input
+                        type="number"
+                        value={addAmounts[goal.goal_id] || ''}
+                        onChange={(e) => setAddAmounts({ ...addAmounts, [goal.goal_id]: e.target.value })}
+                        placeholder="Add money"
+                    />
+                    <button onClick={() => handleAddMoney(goal.goal_id)}>Add</button>
+                  </div>
+
+                  <button className="delete-btn" onClick={() => handleDelete(goal.goal_id)}>Delete goal</button>
+                </div>
+            );
+          })}
+        </div>
       </div>
-    </div>
   );
 }
 

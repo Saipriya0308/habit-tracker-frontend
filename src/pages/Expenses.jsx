@@ -1,24 +1,43 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import '../App.css';
 
+const API = 'http://localhost:5000/api/expenses';
 const categories = ['Food', 'Transport', 'Rent', 'Bills', 'Shopping', 'Health', 'Entertainment', 'Other'];
 
-function Expenses() {
-  const [expenses, setExpenses] = useState([
-    { id: 1, title: 'Monthly rent', category: 'Rent', amount: 15000, date: '2026-12-01' },
-    { id: 2, title: 'Groceries', category: 'Food', amount: 2450, date: '2026-12-04' },
-    { id: 3, title: 'Metro card recharge', category: 'Transport', amount: 500, date: '2026-12-06' },
-    { id: 4, title: 'Electricity bill', category: 'Bills', amount: 1320, date: '2026-12-09' },
-    { id: 5, title: 'Dinner with friends', category: 'Food', amount: 1800, date: '2026-12-12' },
-  ]);
+function authHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + localStorage.getItem('token'),
+  };
+}
 
+function Expenses() {
+  const [expenses, setExpenses] = useState([]);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Food');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
   const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const loadExpenses = async () => {
+    try {
+      const response = await fetch(API, { headers: authHeaders() });
+      const data = await response.json();
+      if (response.ok) {
+        setExpenses(data);
+      } else {
+        setError(data.message);
+      }
+    } catch (err) {
+      setError('Cannot reach the server.');
+    }
+  };
+
+  useEffect(() => {
+    loadExpenses();
+  }, []);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (title.trim().length < 2) {
       setError('Please enter what you spent on.');
@@ -33,80 +52,100 @@ function Expenses() {
       return;
     }
     setError('');
-    const newExpense = {
-      id: Date.now(),
-      title: title.trim(),
-      category,
-      amount: Number(amount),
-      date,
-    };
-    setExpenses([newExpense, ...expenses]);
-    setTitle('');
-    setAmount('');
-    setDate('');
+
+    try {
+      const response = await fetch(API, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ title, category, amount, date }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.message);
+        return;
+      }
+      setTitle('');
+      setAmount('');
+      setDate('');
+      loadExpenses();
+    } catch (err) {
+      setError('Cannot reach the server.');
+    }
   };
 
-  const handleDelete = (id) => {
-    setExpenses(expenses.filter((item) => item.id !== id));
+  const handleDelete = async (id) => {
+    try {
+      await fetch(API + '/' + id, { method: 'DELETE', headers: authHeaders() });
+      loadExpenses();
+    } catch (err) {
+      setError('Cannot reach the server.');
+    }
   };
 
-  const total = expenses.reduce((sum, item) => sum + item.amount, 0);
+  const total = expenses.reduce((sum, item) => sum + Number(item.expense_amount), 0);
 
   return (
-    <div className="dashboard">
-      <h1>Expense tracker</h1>
+      <div className="dashboard">
+        <h1>Expense tracker</h1>
 
-      <div className="summary-card total-card">
-        <p className="card-label">Total spent</p>
-        <p className="card-value">₹{total.toLocaleString('en-IN')}</p>
-      </div>
+        <div className="summary-card total-card">
+          <p className="card-label">Total spent</p>
+          <p className="card-value">₹{total.toLocaleString('en-IN')}</p>
+        </div>
 
-      <form className="panel expense-form" onSubmit={handleSubmit}>
-        <h2>Add an expense</h2>
+        <form className="panel expense-form" onSubmit={handleSubmit}>
+          <h2>Add an expense</h2>
 
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="What did you spend on?"
-        />
+          <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="What did you spend on?"
+          />
 
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          {categories.map((c) => (
-            <option key={c} value={c}>{c}</option>
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            {categories.map((c) => (
+                <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+
+          <input
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Amount in rupees"
+          />
+
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+
+          {error && <p className="error">{error}</p>}
+
+          <button type="submit">Add expense</button>
+        </form>
+
+        <div className="panel">
+          <h2>Your expenses</h2>
+          {expenses.length === 0 && <p className="expense-meta">No expenses yet. Add your first one above.</p>}
+          {expenses.map((item) => (
+              <div className="expense-row" key={item.expense_id}>
+                <div>
+                  <p className="expense-title">{item.expense_title}</p>
+                  <p className="expense-meta">
+                    {item.expense_category} · {item.expense_date.slice(0, 10)}
+                  </p>
+                </div>
+                <div className="expense-right">
+              <span className="expense-amount">
+                ₹{Number(item.expense_amount).toLocaleString('en-IN')}
+              </span>
+                  <button className="delete-btn" onClick={() => handleDelete(item.expense_id)}>
+                    Delete
+                  </button>
+                </div>
+              </div>
           ))}
-        </select>
-
-        <input
-          type="number"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="Amount in rupees"
-        />
-
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-
-        {error && <p className="error">{error}</p>}
-
-        <button type="submit">Add expense</button>
-      </form>
-
-      <div className="panel">
-        <h2>Your expenses</h2>
-        {expenses.map((item) => (
-          <div className="expense-row" key={item.id}>
-            <div>
-              <p className="expense-title">{item.title}</p>
-              <p className="expense-meta">{item.category} · {item.date}</p>
-            </div>
-            <div className="expense-right">
-              <span className="expense-amount">₹{item.amount.toLocaleString('en-IN')}</span>
-              <button className="delete-btn" onClick={() => handleDelete(item.id)}>Delete</button>
-            </div>
-          </div>
-        ))}
+        </div>
       </div>
-    </div>
   );
 }
 
